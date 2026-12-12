@@ -10942,7 +10942,7 @@ function dRowMenu(line,wrap){
   };
   const p=+line.planned||0,sp=spent(line),missing=round2(p-sp);
   const pay=q(".payBtn");
-  if(!isFx)tile("plus","Dépense","Saisir un montant",()=>{close();openQuickAdd(line,wrap);});
+  if(!isFx)tile("plus","Dépense","Saisir un montant",()=>{close();if(!addViaSheet(line))openQuickAdd(line,wrap);});
   if(pay){
     const autoPaid=isFx&&line.entries.length===1&&line.entries[0].note==="Payé";
     if(missing>0)tile("pay",isFx?"Payé":"Tout payer",isFx?"Marquer comme payé":"Ajoute "+eur(missing),()=>{close();pay.click();});
