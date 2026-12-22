@@ -886,6 +886,10 @@ button.rowCatIcon:active{transform:scale(.92)}
 .row.dragging{cursor:grabbing;box-shadow:0 16px 34px -12px rgba(0,0,0,.45);border-color:var(--accent-2);opacity:.96}
 .dragPlaceholder{border:2px dashed var(--line);border-radius:14px;background:var(--soft);margin-bottom:9px}
 .app[data-view="flow"] .dragHandle{display:none!important}
+.svTop .dragHandle,.app[data-view="flow"] .svTop .dragHandle{display:grid!important;width:22px;margin-left:-8px}
+#savingsLinesList>.svRow:only-child .dragHandle{display:none!important}
+.svRow.dragging{cursor:grabbing;background:var(--card)!important;border-radius:14px!important;box-shadow:0 16px 34px -12px rgba(0,0,0,.45);opacity:.97;overflow:hidden}
+.svRow.dragging .svDeduct{display:none}
 .dupBtn{flex-shrink:0;width:24px;height:24px;border:none;background:transparent;color:var(--faint);font-size:14px;cursor:pointer;border-radius:6px;display:grid;place-items:center}
 .dupBtn:active{color:var(--accent-2)}
 .prog{height:7px;border-radius:99px;background:var(--soft);margin:10px 0 8px;overflow:hidden}
@@ -8513,11 +8517,12 @@ document.getElementById("catPickModal").addEventListener("click",e=>{if(e.target
 /* ---------- Glisser-déposer : réordonner manuellement les postes (vue Cartes uniquement,
    la vue Jauges regroupe par catégorie et n'a pas d'ordre linéaire à réordonner) ---------- */
 let dragCtx=null;
-function attachDragHandle(handle,wrap){
+function attachDragHandle(handle,wrap,opts){
   handle.addEventListener("pointerdown",ev=>{
-    if(!state.moveMode)return;
+    const always=!!(opts&&opts.always);
+    if(!state.moveMode&&!always)return;
     if(ev.pointerType==="mouse"&&ev.button!==0)return;
-    if(budgetSearch.trim()||budgetFilter)return;
+    if(!always&&(budgetSearch.trim()||budgetFilter))return;
     ev.preventDefault();
     const container=wrap.parentNode;if(!container)return;
     const rect=wrap.getBoundingClientRect();
@@ -8554,7 +8559,7 @@ function onDragMove(ev){
 function repositionDragPlaceholder(clientY){
   if(!dragCtx)return;
   const{wrap,container,placeholder}=dragCtx;
-  const siblings=[...container.children].filter(c=>c!==wrap&&c!==placeholder&&c.classList.contains("row"));
+  const siblings=[...container.children].filter(c=>c!==wrap&&c!==placeholder&&(c.classList.contains("row")||c.classList.contains("svRow")));
   let target=null;
   for(const sib of siblings){
     const r=sib.getBoundingClientRect();
@@ -8603,8 +8608,10 @@ function onDragEnd(){
   document.removeEventListener("pointerup",onDragEnd);
   document.removeEventListener("pointercancel",onDragEnd);
   const type=container.id==="fixedList"?"fixed":container.id==="varList"?"variable":null;
+  const isSv=container.id==="savingsLinesList";
   dragCtx=null;
-  if(type)persistManualOrder(type);
+  if(isSv)persistSavingsOrder();
+  else if(type)persistManualOrder(type);
 }
 function persistManualOrder(type){
   const container=document.getElementById(type==="fixed"?"fixedList":"varList");if(!container)return;
@@ -9188,11 +9195,102 @@ function miniLineEl(item,onChange,onDelete){
   dItemPress(row,"income",item,onDelete);
   return row;
 }
+
+/* ---------- Épargne : report des changements aux mois suivants + ordre par glisser-déposer ---------- */
+const svNew=new Set();
+function svKey(n){return String(n||"").trim().toLowerCase();}
+function svLater(){if(isCustom(state.current))return [];return Object.keys(state.months).filter(k=>k>state.current).sort();}
+function svSnap(l){return{name:l.name||"",amount:+l.amount||0,deduct:!!l.deduct};}
+function svEur(n){return eur(n);}
+function svFind(sv,name){const k=svKey(name);return k?sv.lines.find(l=>svKey(l.name)===k):null;}
+function svCarry(op,keys){
+  let n=0;
+  keys.forEach(k=>{
+    const sv=ensure(k).savings;if(!sv||!Array.isArray(sv.lines))return;
+    let ch=false;
+    const addIt=(src)=>{if(!svKey(src.name)||svFind(sv,src.name))return;sv.lines.push({id:uid(),name:src.name,amount:src.amount,deduct:src.deduct});ch=true;};
+    if(op.t==="add")addIt(op.to);
+    else if(op.t==="edit"){
+      const t=svFind(sv,op.from.name);
+      if(!t){if(!svKey(op.from.name))addIt(op.to);}
+      else{
+        if(op.to.name!==op.from.name)t.name=op.to.name;
+        if(op.to.amount!==op.from.amount)t.amount=op.to.amount;
+        if(op.to.deduct!==op.from.deduct)t.deduct=op.to.deduct;
+        ch=true;
+      }
+    }else if(op.t==="del"){
+      const t=svFind(sv,op.from.name);if(t){sv.lines=sv.lines.filter(x=>x!==t);ch=true;}
+    }else if(op.t==="order"){
+      const pos=new Map(op.names.map((nm,i)=>[nm,i]));
+      const inO=sv.lines.filter(l=>pos.has(svKey(l.name))).sort((a,b)=>pos.get(svKey(a.name))-pos.get(svKey(b.name)));
+      const rest=sv.lines.filter(l=>!pos.has(svKey(l.name)));
+      const next=inO.concat(rest);
+      if(next.some((l,i)=>l!==sv.lines[i])){sv.lines=next;ch=true;}
+    }
+    if(ch)n++;
+  });
+  return n;
+}
+function svDescribe(op){
+  const q=nm=>"« "+nm+" »";
+  if(op.t==="add")return"Ajouter "+q(op.to.name)+" ("+svEur(op.to.amount)+")";
+  if(op.t==="del")return"Supprimer "+q(op.from.name);
+  if(op.t==="order")return"Appliquer le même ordre aux lignes d'épargne";
+  const parts=[];
+  if(op.to.name!==op.from.name)parts.push("renommer en "+q(op.to.name));
+  if(op.to.amount!==op.from.amount)parts.push("montant "+svEur(op.from.amount)+" → "+svEur(op.to.amount));
+  if(op.to.deduct!==op.from.deduct)parts.push(op.to.deduct?"déduire des revenus":"ne plus déduire des revenus");
+  return"Modifier "+q(op.from.name||op.to.name)+" : "+parts.join(", ");
+}
+async function svOfferCarry(op){
+  const keys=svLater();if(!keys.length)return false;
+  const n=keys.length;
+  const ok=await askConfirm({
+    title:"Reporter aux "+(n===1?"mois suivant":n+" mois suivants")+" ?",
+    message:svDescribe(op)+(n===1?" aussi en "+mLabel(keys[0])+" ?":" aussi de "+mLabel(keys[0])+" à "+mLabel(keys[n-1])+" ?"),
+    confirmText:"Reporter",cancelText:"Ce mois seulement",icon:"📅"});
+  if(!ok)return false;
+  const c=svCarry(op,keys);
+  commit();render();
+  toast(c?("Reporté sur "+(c===1?"1 mois":c+" mois")):"Rien à changer dans les mois suivants");
+  return true;
+}
+// Appelé après la modification d'une ligne d'épargne (was = état avant, item = état après).
+function svReport(item,was){
+  const now=svSnap(item);
+  if(now.name===was.name&&now.amount===was.amount&&now.deduct===was.deduct)return;
+  if(!svLater().length)return;
+  if(svNew.has(item.id)){
+    if(!svKey(now.name))return;
+    svOfferCarry({t:"add",to:now}).then(ok=>{if(ok)svNew.delete(item.id);});
+  }else svOfferCarry({t:"edit",from:was,to:now});
+}
+function persistSavingsOrder(){
+  const list=document.getElementById("savingsLinesList");if(!list)return;
+  const sv=ensure(state.current).savings;
+  const ids=[...list.querySelectorAll(":scope > .svRow")].map(r=>r.dataset.id);
+  const byId=new Map(sv.lines.map(l=>[l.id,l]));
+  const re=ids.map(id=>byId.get(id)).filter(Boolean);
+  if(re.length!==sv.lines.length){render();return;}
+  const changed=re.some((l,i)=>l!==sv.lines[i]);
+  sv.lines=re;
+  if(!changed){render();return;}
+  commit();render();
+  const names=re.map(l=>svKey(l.name)).filter(Boolean);
+  if(names.length>1&&svLater().length)svOfferCarry({t:"order",names});
+}
 function savingsLineEl(item,onChange,onDelete,onToggleDeduct){
-  const row=document.createElement("div");row.className="svRow";
+  const row=document.createElement("div");row.className="svRow";row.dataset.id=item.id;
   const top=document.createElement("div");top.className="miniRow svTop";
+  let base=svSnap(item);
+  const fire=()=>{const was=base;base=svSnap(item);svReport(item,was);};
+  const dh=document.createElement("button");dh.type="button";dh.className="dragHandle";
+  dh.innerHTML="⠿";dh.title="Glisser pour réordonner";dh.setAttribute("aria-label","Réordonner cette ligne d'épargne");
+  attachDragHandle(dh,row,{always:true});
   const name=document.createElement("input");name.className="miniName";name.value=item.name||"";name.placeholder="Ex. Livret A, Virement, Cash…";
   name.addEventListener("input",()=>{item.name=name.value;onChange();});
+  name.addEventListener("change",fire);
   attachSuggest(name,"savings");
   const aw=document.createElement("div");aw.className="miniAmtWrap";
   const sign=document.createElement("button");sign.type="button";sign.className="signBtn";sign.title="Inverser le signe (ex. un retrait d'épargne)";
@@ -9201,13 +9299,14 @@ function savingsLineEl(item,onChange,onDelete,onToggleDeduct){
   amt.value=(+item.amount||0)===0?"":item.amount;amt.placeholder="0";
   const syncSign=()=>{const neg=(+item.amount||0)<0;amt.classList.toggle("neg",neg);sign.classList.toggle("neg",neg);};
   amt.addEventListener("input",()=>{const v=evalAmt(amt.value);item.amount=v!=null?(v):0;syncSign();onChange();});
-  sign.onclick=()=>{item.amount=round2(-(+item.amount||0));amt.value=item.amount===0?"":item.amount;syncSign();onChange();};
+  amt.addEventListener("change",fire);
+  sign.onclick=()=>{item.amount=round2(-(+item.amount||0));amt.value=item.amount===0?"":item.amount;syncSign();onChange();fire();};
   syncSign();
   const cur=document.createElement("span");cur.className="miniCur";cur.textContent="€";
   aw.append(sign,amt,cur);
   const del=document.createElement("button");del.type="button";del.className="miniDel";del.setAttribute("aria-label","Supprimer");del.textContent="×";
   del.onclick=onDelete;
-  top.append(name,aw,del);
+  top.append(dh,name,aw,del);
   const ded=document.createElement("button");ded.type="button";ded.className="svDeduct"+(item.deduct?" on":"");
   ded.setAttribute("aria-pressed",item.deduct?"true":"false");
   ded.title="Retirer ce montant des revenus disponibles";
@@ -9274,8 +9373,9 @@ function renderSavingsBox(){
         title:"Supprimer "+(l.name?'« '+l.name+' »':"cette ligne d'épargne")+" ?",
         message:"Cette ligne d'épargne sera supprimée. Rattrapable avec ↶ juste après.",
         facts:delFacts("savings",l)
-      },()=>{sv.lines=sv.lines.filter(x=>x.id!==l.id);const sm=delSummary("savings",l);commit();render();toastUndo(sm);});},
-      ()=>{l.deduct=!l.deduct;commit();render();}
+      },()=>{const was=svSnap(l),isNew=svNew.has(l.id);svNew.delete(l.id);sv.lines=sv.lines.filter(x=>x.id!==l.id);const sm=delSummary("savings",l);commit();render();toastUndo(sm);
+        if(!isNew&&svKey(was.name))svOfferCarry({t:"del",from:was});});},
+      ()=>{const was=svSnap(l);l.deduct=!l.deduct;commit();render();svReport(l,was);}
     ));
   });
 }
@@ -9285,7 +9385,7 @@ document.getElementById("addIncomeLine").onclick=()=>{
   if(last)last.focus();
 };
 document.getElementById("addSavingsLine").onclick=()=>{
-  ensure(state.current).savings.lines.push({id:uid(),name:"",amount:0,deduct:true});commit();render();
+  {const nl={id:uid(),name:"",amount:0,deduct:true};svNew.add(nl.id);ensure(state.current).savings.lines.push(nl);}commit();render();
   const inputs=document.querySelectorAll("#savingsLinesList .miniName");const last=inputs[inputs.length-1];
   if(last)last.focus();
 };
