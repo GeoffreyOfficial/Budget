@@ -9238,6 +9238,7 @@ function svDescribe(op){
 async function svOfferCarry(op,from){
   const keys=svLater(from);if(!keys.length)return false;
   const n=keys.length;
+  ["toast","historyToast"].forEach(id=>{const e=document.getElementById(id);if(e)e.classList.remove("show","hasUndo");});   // rien ne doit masquer la question
   const ok=await askConfirm({
     title:"Reporter aux "+(n===1?"mois suivant":n+" mois suivants")+" ?",
     message:svDescribe(op)+(n===1?" aussi en "+mLabel(keys[0])+" ?":" aussi de "+mLabel(keys[0])+" à "+mLabel(keys[n-1])+" ?"),
@@ -9377,8 +9378,9 @@ function renderSavingsBox(){
         title:"Supprimer "+(l.name?'« '+l.name+' »':"cette ligne d'épargne")+" ?",
         message:"Cette ligne d'épargne sera supprimée. Rattrapable avec ↶ juste après.",
         facts:delFacts("savings",l)
-      },()=>{const was=svSnap(l),isNew=svNew.has(l.id);svNew.delete(l.id);sv.lines=sv.lines.filter(x=>x.id!==l.id);const sm=delSummary("savings",l);commit();render();toastUndo(sm);
-        if(!isNew&&svKey(was.name))svOfferCarry({t:"del",from:was});});},
+      },()=>{const was=svSnap(l),isNew=svNew.has(l.id);svNew.delete(l.id);sv.lines=sv.lines.filter(x=>x.id!==l.id);const sm=delSummary("savings",l);commit();render();
+        if(!isNew&&svKey(was.name)&&svLater().length){const mk=state.current;svOfferCarry({t:"del",from:was},mk).then(()=>toastUndo(sm));}
+        else toastUndo(sm);});},
       ()=>{const was=svSnap(l);l.deduct=!l.deduct;commit();render();svReport(l,was);}
     ));
   });
