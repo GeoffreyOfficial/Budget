@@ -9202,10 +9202,12 @@ function svLater(from){from=from||state.current;if(isCustom(from))return [];retu
 function svSnap(l){return{name:l.name||"",amount:+l.amount||0,deduct:!!l.deduct};}
 function svEur(n){return eur(n);}
 function svFind(sv,name){const k=svKey(name);return k?sv.lines.find(l=>svKey(l.name)===k):null;}
-function svCarry(op,keys){
-  let n=0;
+// Applique op aux mois `keys`. dry=true : ne modifie rien, renvoie seulement les mois concernés.
+function svCarry(op,keys,dry){
+  const hit=[];
   keys.forEach(k=>{
-    const sv=ensure(k).savings;if(!sv||!Array.isArray(sv.lines))return;
+    const real=ensure(k).savings;if(!real||!Array.isArray(real.lines))return;
+    const sv=dry?JSON.parse(JSON.stringify(real)):real;
     let ch=false;
     const addIt=(src)=>{if(!svKey(src.name)||svFind(sv,src.name))return;sv.lines.push({id:uid(),name:src.name,amount:src.amount,deduct:src.deduct});ch=true;};
     if(op.t==="add")addIt(op.to);
@@ -9213,17 +9215,16 @@ function svCarry(op,keys){
       const t=svFind(sv,op.from.name);
       if(!t){if(!svKey(op.from.name))addIt(op.to);}
       else{
-        if(op.to.name!==op.from.name)t.name=op.to.name;
-        if(op.to.amount!==op.from.amount)t.amount=op.to.amount;
-        if(op.to.deduct!==op.from.deduct)t.deduct=op.to.deduct;
-        ch=true;
+        if(op.to.name!==op.from.name&&t.name!==op.to.name){t.name=op.to.name;ch=true;}
+        if(op.to.amount!==op.from.amount&&(+t.amount||0)!==op.to.amount){t.amount=op.to.amount;ch=true;}
+        if(op.to.deduct!==op.from.deduct&&!!t.deduct!==op.to.deduct){t.deduct=op.to.deduct;ch=true;}
       }
     }else if(op.t==="del"){
       const t=svFind(sv,op.from.name);if(t){sv.lines=sv.lines.filter(x=>x!==t);ch=true;}
     }
-    if(ch)n++;
+    if(ch)hit.push(k);
   });
-  return n;
+  return hit;
 }
 function svDescribe(op){
   const q=nm=>"« "+nm+" »";
@@ -9236,24 +9237,31 @@ function svDescribe(op){
   return"Modifier "+q(op.from.name||op.to.name)+" : "+parts.join(", ");
 }
 async function svOfferCarry(op,from){
-  const keys=svLater(from);if(!keys.length)return false;
+  // Proposition seulement s'il y a vraiment quelque chose à reporter (la ligne existe dans un mois suivant, ou est à ajouter).
+  const keys=svCarry(op,svLater(from),true);if(!keys.length)return false;
   const n=keys.length;
   ["toast","historyToast"].forEach(id=>{const e=document.getElementById(id);if(e)e.classList.remove("show","hasUndo");});   // rien ne doit masquer la question
   const ok=await askConfirm({
-    title:"Reporter aux "+(n===1?"mois suivant":n+" mois suivants")+" ?",
-    message:svDescribe(op)+(n===1?" aussi en "+mLabel(keys[0])+" ?":" aussi de "+mLabel(keys[0])+" à "+mLabel(keys[n-1])+" ?"),
+    title:"Reporter "+(n===1?"sur le mois suivant":"sur "+n+" mois suivants")+" ?",
+    message:svDescribe(op)+(n===1?" aussi en "+mLabel(keys[0])+" ?":" aussi dans "+n+" mois ("+mLabel(keys[0])+" à "+mLabel(keys[n-1])+") ?"),
     confirmText:"Reporter",cancelText:"Ce mois seulement",icon:"📅"});
   if(!ok)return false;
-  const c=svCarry(op,keys);
-  commit();render();
-  toast(c?("Reporté sur "+(c===1?"1 mois":c+" mois")):"Rien à changer dans les mois suivants");
+  // Un seul pas d'historique pour « ce mois + les mois reportés » : Annuler défait tout d'un coup.
+  commit();                       // l'état « ce mois modifié » est bien enregistré…
+  const hit=svCarry(op,keys);
+  clearTimeout(recTimer);save();gdMarkDataChanged();
+  if(hIndex>0)history[hIndex]=snapshot();   // …puis remplacé par « ce mois + report »
+  updateUndoUI();render();
+  const c=hit.length;
+  toastUndo({t:"Reporté sur "+(c===1?"1 mois":c+" mois"),sub:"Annuler défait ce mois et "+(c===1?"ce mois reporté":"les mois reportés")},6500);
   return true;
 }
 // Appelé après la modification d'une ligne d'épargne (was = état avant, item = état après).
 // Les changements rapprochés d'une même ligne sont fusionnés (création + saisie du montant…) :
 // la proposition n'apparaît qu'une fois la saisie terminée, avec l'état final de la ligne.
-const svPend=new Map();
+const svPend=new Map();let svBusy=false;
 function svReport(item,was){
+  if(svBusy)return;
   const mk=state.current;
   if(!svLater(mk).length)return;
   let pe=svPend.get(item.id);
@@ -9261,8 +9269,12 @@ function svReport(item,was){
   clearTimeout(pe.t);
   pe.t=setTimeout(function go(){
     const row=document.querySelector('#savingsLinesList .svRow[data-id="'+item.id+'"]');
-    if(row&&row.contains(document.activeElement)&&document.activeElement.matches("input")){pe.t=setTimeout(go,500);return;}
+    const inRow=!!(row&&row.contains(document.activeElement)&&document.activeElement.matches("input"));
+    // Ligne tout juste créée : on attend que le focus quitte la ligne (nom puis montant). Ligne existante :
+    // la proposition arrive dès que la saisie s'arrête, même si le clavier reste ouvert.
+    if(inRow&&svNew.has(item.id)){pe.t=setTimeout(go,500);return;}
     svPend.delete(item.id);
+    if(inRow){svBusy=true;try{document.activeElement.blur();}finally{svBusy=false;}}
     if(state.current!==pe.mk&&!state.months[pe.mk])return;
     const l=ensure(pe.mk).savings.lines.find(x=>x.id===item.id);if(!l)return;
     const now=svSnap(l),w=pe.was;
@@ -9271,7 +9283,7 @@ function svReport(item,was){
       if(!svKey(now.name))return;
       svOfferCarry({t:"add",to:now},pe.mk).then(ok=>{if(ok)svNew.delete(item.id);});
     }else svOfferCarry({t:"edit",from:w,to:now},pe.mk);
-  },700);
+  },1100);
 }
 function persistSavingsOrder(){
   const list=document.getElementById("savingsLinesList");if(!list)return;
@@ -9289,13 +9301,13 @@ function savingsLineEl(item,onChange,onDelete,onToggleDeduct){
   const row=document.createElement("div");row.className="svRow";row.dataset.id=item.id;
   const top=document.createElement("div");top.className="miniRow svTop";
   let base=svSnap(item);
-  const fire=()=>{const was=base;base=svSnap(item);svReport(item,was);};
+  const fire=()=>svReport(item,base);
   const dh=document.createElement("button");dh.type="button";dh.className="dragHandle";
   dh.innerHTML="⠿";dh.title="Glisser pour réordonner";dh.setAttribute("aria-label","Réordonner cette ligne d'épargne");
   attachDragHandle(dh,row,{always:true});
   const name=document.createElement("input");name.className="miniName";name.value=item.name||"";name.placeholder="Ex. Livret A, Virement, Cash…";
   name.addEventListener("input",()=>{item.name=name.value;onChange();});
-  name.addEventListener("change",fire);
+  name.addEventListener("input",fire);name.addEventListener("change",fire);
   attachSuggest(name,"savings");
   const aw=document.createElement("div");aw.className="miniAmtWrap";
   const sign=document.createElement("button");sign.type="button";sign.className="signBtn";sign.title="Inverser le signe (ex. un retrait d'épargne)";
@@ -9304,7 +9316,7 @@ function savingsLineEl(item,onChange,onDelete,onToggleDeduct){
   amt.value=(+item.amount||0)===0?"":item.amount;amt.placeholder="0";
   const syncSign=()=>{const neg=(+item.amount||0)<0;amt.classList.toggle("neg",neg);sign.classList.toggle("neg",neg);};
   amt.addEventListener("input",()=>{const v=evalAmt(amt.value);item.amount=v!=null?(v):0;syncSign();onChange();});
-  amt.addEventListener("change",fire);
+  amt.addEventListener("input",fire);amt.addEventListener("change",fire);
   sign.onclick=()=>{item.amount=round2(-(+item.amount||0));amt.value=item.amount===0?"":item.amount;syncSign();onChange();fire();};
   syncSign();
   const cur=document.createElement("span");cur.className="miniCur";cur.textContent="€";
@@ -9379,7 +9391,7 @@ function renderSavingsBox(){
         message:"Cette ligne d'épargne sera supprimée. Rattrapable avec ↶ juste après.",
         facts:delFacts("savings",l)
       },()=>{const was=svSnap(l),isNew=svNew.has(l.id);svNew.delete(l.id);sv.lines=sv.lines.filter(x=>x.id!==l.id);const sm=delSummary("savings",l);commit();render();
-        if(!isNew&&svKey(was.name)&&svLater().length){const mk=state.current;svOfferCarry({t:"del",from:was},mk).then(()=>toastUndo(sm));}
+        if(!isNew&&svKey(was.name)&&svLater().length){const mk=state.current;svOfferCarry({t:"del",from:was},mk).then(ok=>{if(!ok)toastUndo(sm);});}
         else toastUndo(sm);});},
       ()=>{const was=svSnap(l);l.deduct=!l.deduct;commit();render();svReport(l,was);}
     ));
