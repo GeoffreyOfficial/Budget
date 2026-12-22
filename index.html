@@ -9198,7 +9198,7 @@ function miniLineEl(item,onChange,onDelete){
 /* ---------- Épargne : report des changements aux mois suivants + ordre par glisser-déposer ---------- */
 const svNew=new Set();
 function svKey(n){return String(n||"").trim().toLowerCase();}
-function svLater(){if(isCustom(state.current))return [];return Object.keys(state.months).filter(k=>k>state.current).sort();}
+function svLater(from){from=from||state.current;if(isCustom(from))return [];return Object.keys(state.months).filter(k=>k>from).sort();}
 function svSnap(l){return{name:l.name||"",amount:+l.amount||0,deduct:!!l.deduct};}
 function svEur(n){return eur(n);}
 function svFind(sv,name){const k=svKey(name);return k?sv.lines.find(l=>svKey(l.name)===k):null;}
@@ -9220,12 +9220,6 @@ function svCarry(op,keys){
       }
     }else if(op.t==="del"){
       const t=svFind(sv,op.from.name);if(t){sv.lines=sv.lines.filter(x=>x!==t);ch=true;}
-    }else if(op.t==="order"){
-      const pos=new Map(op.names.map((nm,i)=>[nm,i]));
-      const inO=sv.lines.filter(l=>pos.has(svKey(l.name))).sort((a,b)=>pos.get(svKey(a.name))-pos.get(svKey(b.name)));
-      const rest=sv.lines.filter(l=>!pos.has(svKey(l.name)));
-      const next=inO.concat(rest);
-      if(next.some((l,i)=>l!==sv.lines[i])){sv.lines=next;ch=true;}
     }
     if(ch)n++;
   });
@@ -9235,15 +9229,14 @@ function svDescribe(op){
   const q=nm=>"« "+nm+" »";
   if(op.t==="add")return"Ajouter "+q(op.to.name)+" ("+svEur(op.to.amount)+")";
   if(op.t==="del")return"Supprimer "+q(op.from.name);
-  if(op.t==="order")return"Appliquer le même ordre aux lignes d'épargne";
   const parts=[];
   if(op.to.name!==op.from.name)parts.push("renommer en "+q(op.to.name));
   if(op.to.amount!==op.from.amount)parts.push("montant "+svEur(op.from.amount)+" → "+svEur(op.to.amount));
   if(op.to.deduct!==op.from.deduct)parts.push(op.to.deduct?"déduire des revenus":"ne plus déduire des revenus");
   return"Modifier "+q(op.from.name||op.to.name)+" : "+parts.join(", ");
 }
-async function svOfferCarry(op){
-  const keys=svLater();if(!keys.length)return false;
+async function svOfferCarry(op,from){
+  const keys=svLater(from);if(!keys.length)return false;
   const n=keys.length;
   const ok=await askConfirm({
     title:"Reporter aux "+(n===1?"mois suivant":n+" mois suivants")+" ?",
@@ -9256,14 +9249,28 @@ async function svOfferCarry(op){
   return true;
 }
 // Appelé après la modification d'une ligne d'épargne (was = état avant, item = état après).
+// Les changements rapprochés d'une même ligne sont fusionnés (création + saisie du montant…) :
+// la proposition n'apparaît qu'une fois la saisie terminée, avec l'état final de la ligne.
+const svPend=new Map();
 function svReport(item,was){
-  const now=svSnap(item);
-  if(now.name===was.name&&now.amount===was.amount&&now.deduct===was.deduct)return;
-  if(!svLater().length)return;
-  if(svNew.has(item.id)){
-    if(!svKey(now.name))return;
-    svOfferCarry({t:"add",to:now}).then(ok=>{if(ok)svNew.delete(item.id);});
-  }else svOfferCarry({t:"edit",from:was,to:now});
+  const mk=state.current;
+  if(!svLater(mk).length)return;
+  let pe=svPend.get(item.id);
+  if(!pe){pe={was,mk,t:null};svPend.set(item.id,pe);}
+  clearTimeout(pe.t);
+  pe.t=setTimeout(function go(){
+    const row=document.querySelector('#savingsLinesList .svRow[data-id="'+item.id+'"]');
+    if(row&&row.contains(document.activeElement)&&document.activeElement.matches("input")){pe.t=setTimeout(go,500);return;}
+    svPend.delete(item.id);
+    if(state.current!==pe.mk&&!state.months[pe.mk])return;
+    const l=ensure(pe.mk).savings.lines.find(x=>x.id===item.id);if(!l)return;
+    const now=svSnap(l),w=pe.was;
+    if(now.name===w.name&&now.amount===w.amount&&now.deduct===w.deduct)return;
+    if(svNew.has(item.id)){
+      if(!svKey(now.name))return;
+      svOfferCarry({t:"add",to:now},pe.mk).then(ok=>{if(ok)svNew.delete(item.id);});
+    }else svOfferCarry({t:"edit",from:w,to:now},pe.mk);
+  },700);
 }
 function persistSavingsOrder(){
   const list=document.getElementById("savingsLinesList");if(!list)return;
@@ -9275,9 +9282,7 @@ function persistSavingsOrder(){
   const changed=re.some((l,i)=>l!==sv.lines[i]);
   sv.lines=re;
   if(!changed){render();return;}
-  commit();render();
-  const names=re.map(l=>svKey(l.name)).filter(Boolean);
-  if(names.length>1&&svLater().length)svOfferCarry({t:"order",names});
+  commit();render();   // l'ordre reste propre à chaque mois : jamais reporté
 }
 function savingsLineEl(item,onChange,onDelete,onToggleDeduct){
   const row=document.createElement("div");row.className="svRow";row.dataset.id=item.id;
