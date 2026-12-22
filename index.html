@@ -15448,7 +15448,8 @@ const LOVE_CFG={
       }else qaDraft=null;
     }
     /* le budget visible (plein écran, sinon le budget déplié le plus visible) est présélectionné et mis en avant */
-    if(pre){qaSel=pre;qaLines.dataset.pre="1";}else delete qaLines.dataset.pre;
+    var drafted=!!(qd&&!qd.hidden);   // brouillon repris : on garde son poste
+    if(pre&&!drafted){qaSel=pre;qaLines.dataset.pre="1";}else delete qaLines.dataset.pre;
     var t=$("qaTitle");if(t){var mo_=(($("monthLabel")||{}).textContent||"").replace(/[⌄▾]/g,"").trim();t.innerHTML='<span class="qaT">Nouvelle dépense</span>'+(mo_?'<small>'+esc(mo_)+'</small>':"");}
     qaLines.scrollTop=0;qaRender();qa.classList.remove("hidden");document.body.classList.add("dA-qa");
     if(qaLocked){qaShowNewest();if(window.requestAnimationFrame)requestAnimationFrame(qaShowNewest);}
