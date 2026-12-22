@@ -4293,6 +4293,8 @@ html[data-density="2"] .app .row.dA-li:has(>.details:not(.hidden))>.details{marg
 .qaBar.over b{background:var(--red);opacity:.9}
 .qaLine.on{background:color-mix(in srgb,var(--accent) 16%,var(--card));box-shadow:inset 4px 0 0 var(--accent)}
 .qaLine.on .qaNm{font-weight:700}
+#qaLines[data-pre] .qaLine.on{background:color-mix(in srgb,var(--accent) 24%,var(--card));box-shadow:inset 5px 0 0 var(--accent),0 0 0 2px var(--accent)}
+#qaLines[data-pre] .qaLine.on .qaNm::after{content:"Ouvert";margin-left:8px;padding:1px 7px;border-radius:99px;background:var(--accent);color:var(--dA-onAccent,#fff);font-size:10px;font-weight:700;vertical-align:middle}
 .qaLine.on .qaIc{box-shadow:0 0 0 2px var(--accent)}
 .qaLine.on .qaRest::after{content:"✓";display:inline-grid;place-items:center;width:20px;height:20px;margin-left:8px;border-radius:50%;background:var(--accent);color:var(--dA-onAccent,#fff);font-size:12px;font-weight:700;vertical-align:middle}
 .qaPad{gap:7px}
@@ -15435,6 +15437,7 @@ const LOVE_CFG={
     if(!qa)return;
     if(typeof ensure==="function"&&!ensure(state.current).lines.length){try{toast("Crée d'abord un poste pour ajouter une dépense");}catch(_){}return;}
     qaAmt.value="";qaNote.value="";qaSel=(typeof forId==="string")?forId:null;qaCount=0;
+    var pre=(typeof forId!=="string")?qaVisibleLine():null;
     qaLocked=typeof forId==="string"&&ensure(state.current).lines.some(function(l){return l.id===forId;});qa.classList.toggle("locked",qaLocked);
     var lbl=qa.querySelector(".qaLbl>span");if(lbl)lbl.textContent=qaLocked?"Dans ce poste":"Dans quel poste ?";var qd=$("qaDone");if(qd){qd.hidden=true;qd.textContent="";}
     /* « + Dépense » global : on retrouve ce qui était en cours (montant, signe, note, poste) tant qu'on n'a pas validé */
@@ -15444,12 +15447,28 @@ const LOVE_CFG={
         if(qd){qd.hidden=false;qd.textContent="↺ Brouillon repris";}
       }else qaDraft=null;
     }
+    /* le budget visible (plein écran, sinon le budget déplié le plus visible) est présélectionné et mis en avant */
+    if(pre){qaSel=pre;qaLines.dataset.pre="1";}else delete qaLines.dataset.pre;
     var t=$("qaTitle");if(t){var mo_=(($("monthLabel")||{}).textContent||"").replace(/[⌄▾]/g,"").trim();t.innerHTML='<span class="qaT">Nouvelle dépense</span>'+(mo_?'<small>'+esc(mo_)+'</small>':"");}
     qaLines.scrollTop=0;qaRender();qa.classList.remove("hidden");document.body.classList.add("dA-qa");
     if(qaLocked){qaShowNewest();if(window.requestAnimationFrame)requestAnimationFrame(qaShowNewest);}
     /* le poste choisi est amené au milieu de la liste (la feuille vient d'apparaître : on mesure maintenant) */
     qaCenter(false);if(window.requestAnimationFrame)requestAnimationFrame(function(){qaCenter(false);});setTimeout(function(){qaCenter(false);},260);
     setTimeout(function(){try{qaAmt.focus({preventScroll:true});}catch(_){qaAmt.focus();}},60);
+  }
+  /* id du budget visible au moment de l'appui : plein écran ouvert, sinon poste déplié le plus visible à l'écran */
+  function qaVisibleLine(){
+    try{
+      var m=ensure(state.current),has=function(id){return m.lines.some(function(l){return l.id===id;});};
+      if(typeof detailLineId!=="undefined"&&detailLineId&&has(detailLineId))return detailLineId;
+      var best=null,bv=0,vh=window.innerHeight||0;
+      [].forEach.call(document.querySelectorAll("#fixedList>.row[data-id],#varList>.row[data-id]"),function(r){
+        if(!expanded.has(r.dataset.id)||!has(r.dataset.id))return;
+        var rc=r.getBoundingClientRect(),v=Math.min(rc.bottom,vh)-Math.max(rc.top,0);
+        if(v>bv){bv=v;best=r.dataset.id;}});
+      if(!best){var ex=m.lines.filter(function(l){return expanded.has(l.id);});if(ex.length===1)best=ex[0].id;}   // un seul poste déplié, hors écran : c'est lui
+      return best;
+    }catch(_){return null;}
   }
   var qaDraft=null;   // saisie interrompue (fermée sans valider) : reprise à la prochaine ouverture globale
   function qaCloseFn(){if(!qa)return;
