@@ -886,7 +886,8 @@ button.rowCatIcon:active{transform:scale(.92)}
 .row.dragging{cursor:grabbing;box-shadow:0 16px 34px -12px rgba(0,0,0,.45);border-color:var(--accent-2);opacity:.96}
 .dragPlaceholder{border:2px dashed var(--line);border-radius:14px;background:var(--soft);margin-bottom:9px}
 .app[data-view="flow"] .dragHandle{display:none!important}
-.svTop .dragHandle,.app[data-view="flow"] .svTop .dragHandle{display:grid!important;width:22px;margin-left:-8px}
+.svTop .dragHandle,.app[data-view="flow"] .svTop .dragHandle{width:22px;margin-left:-8px}
+.app.moveMode .svTop .dragHandle,.app.moveMode[data-view="flow"] .svTop .dragHandle{display:grid!important}
 #savingsLinesList>.svRow:only-child .dragHandle{display:none!important}
 .svRow.dragging{cursor:grabbing;background:var(--card)!important;border-radius:14px!important;box-shadow:0 16px 34px -12px rgba(0,0,0,.45);opacity:.97;overflow:hidden}
 .svRow.dragging .svDeduct{display:none}
@@ -4518,7 +4519,7 @@ html[data-decor] #bdBody .bdProg i{background-image:linear-gradient(90deg,var(--
         <span class="segT">🌡 Jauges</span><span class="segS">Grille de niveaux, groupée par catégorie</span></button>
     </div>
     <label class="settingSwitchRow" id="moveModeRow">
-      <span class="ssTxt"><span class="ssTitle">Mode déplacement</span><span class="ssSub">Affiche la poignée ⠿ pour réordonner les budgets par glisser-déposer.</span></span>
+      <span class="ssTxt"><span class="ssTitle">Mode déplacement</span><span class="ssSub">Affiche la poignée ⠿ pour réordonner les budgets et les lignes d'épargne par glisser-déposer.</span></span>
       <button type="button" class="switch" id="moveModeSwitch" role="switch" aria-checked="false" aria-label="Activer le mode déplacement des budgets"></button>
     </label>
     <div class="settingSwitchRow compactRow" id="compactRow">
@@ -9304,7 +9305,7 @@ function savingsLineEl(item,onChange,onDelete,onToggleDeduct){
   const fire=()=>svReport(item,base);
   const dh=document.createElement("button");dh.type="button";dh.className="dragHandle";
   dh.innerHTML="⠿";dh.title="Glisser pour réordonner";dh.setAttribute("aria-label","Réordonner cette ligne d'épargne");
-  attachDragHandle(dh,row,{always:true});
+  attachDragHandle(dh,row);
   const name=document.createElement("input");name.className="miniName";name.value=item.name||"";name.placeholder="Ex. Livret A, Virement, Cash…";
   name.addEventListener("input",()=>{item.name=name.value;onChange();});
   name.addEventListener("input",fire);name.addEventListener("change",fire);
