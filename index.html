@@ -10576,19 +10576,11 @@ function renderBudgetsList(){
 }
 /* ---------- BILAN ANNUEL (« Wrapped ») ---------- */
 let wrapSlides=[],wrapIdx=0;
-// Épargne CUMULÉE à la fin du mois k : les lignes d'épargne sont un total reporté de mois en mois,
-// on ne les additionne donc jamais entre mois. On prend les lignes du mois k ; une ligne à 0
-// garde son dernier montant connu (lignes reconnues par leur nom) ; une ligne supprimée ne compte plus.
+// Épargne à la fin du mois k : la valeur de ce mois, telle quelle (les lignes sont un total
+// reporté de mois en mois, on ne les additionne donc pas entre mois).
 function savingsPot(k){
-  const keyed=key=>{const seen=new Map();return ((state.months[key]&&state.months[key].savings&&state.months[key].savings.lines)||[]).map(l=>{
-    const n=sgNorm(l.name),i=seen.get(n)||0;seen.set(n,i+1);return{id:n+"#"+i,name:l.name,amount:+l.amount||0};});};
-  const earlier=Object.keys(state.months).filter(x=>x<k).sort().reverse();
-  const lines=keyed(k).map(l=>{
-    let amount=l.amount;
-    for(let i=0;!amount&&i<earlier.length;i++){const p=keyed(earlier[i]).find(x=>x.id===l.id);if(p)amount=p.amount;}
-    return{name:(l.name||"").trim()||"Épargne",amount};
-  }).filter(l=>l.amount);
-  return{total:round2(lines.reduce((s,l)=>s+l.amount,0)),lines};
+  const sv=(state.months[k]&&state.months[k].savings)||emptySavings();
+  return{total:savingsTotal(sv),lines:(sv.lines||[]).filter(l=>+l.amount).map(l=>({name:(l.name||"").trim()||"Épargne",amount:+l.amount}))};
 }
 // Chiffres de l'année, sur les mois ÉCHUS uniquement (même règle que l'onglet Comparer), les mois
 // totalement vides étant ignorés. Identité garantie : revenus − dépensé − déduit = reste.
