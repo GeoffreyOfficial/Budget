@@ -10632,12 +10632,15 @@ function buildWrapSlides(year){
   const period=n===1?"Sur le mois de "+first:"De "+first+" à "+last;
   const note=st.pending?"Le mois en cours n'est pas terminé : il n'est pas compté.":"Seuls les mois terminés sont comptés.";
   const reste=wrapRow(st.reste<0?"Dépassement":"Reste",eur(st.reste),"total"+(st.reste<0?" neg":""));
+  // Le calcul complet, identique sur la carte « coup d'œil » et la dernière carte, avec sa période.
+  const ledger='<div class="wsCard">'+wrapRow("Revenus",eur(st.income))+wrapRow("− Dépensé",eur(st.spent))
+    +wrapRow("− Épargne déduite",eur(st.deducted))+reste+'</div>';
+  const span='<div class="wsNote">'+period+" "+year+'</div>';
   const slides=[];
   slides.push({icon:"🎉",eyebrow:"Bilan de l'année",party:true,
     body:'<div class="wsBig wsYear">'+year+'</div>'+sub(n+" mois terminé"+(n>1?"s":"")+" · "+period.toLowerCase())+'<div class="wsNote">'+note+'</div>'});
   slides.push({icon:"🧾",eyebrow:"Ton année en un coup d'œil",
-    body:'<div class="wsCard">'+wrapRow("Revenus",eur(st.income))+wrapRow("− Dépensé",eur(st.spent))
-      +wrapRow("− Épargne déduite",eur(st.deducted))+reste+'</div>'
+    body:span+ledger
       +sub(st.reste<0?"Tes dépenses et ton épargne déduite ont dépassé tes revenus.":"Le reste, c'est ce qui n'a été ni dépensé ni déduit en épargne.")});
   if(st.spent>0)slides.push({icon:"💶",eyebrow:"Dépensé sur l'année",
     body:wrapBig(st.spent)+sub(eur(Math.round(st.spent/n*100)/100)+" en moyenne par mois")
@@ -10682,7 +10685,7 @@ function buildWrapSlides(year){
       +sub("Revenus − Dépensé − Épargne déduite = Reste")});
   slides.push({icon:"👋",eyebrow:"Merci d'avoir suivi ton budget",party:true,
     body:'<div class="wsBig wsMonth">À '+(+year+1)+' !</div>'
-      +'<div class="wsCard">'+wrapRow("Dépensé",eur(st.spent))+reste+'</div>'
+      +span+ledger
       +(st.monthly?(st.saved?'<div class="wsCard">'+wrapRow("Mis de côté",eur(st.saved),"good")+'</div>':"")
         :(st.pot?'<div class="wsCard">'+wrapRow("Épargne à fin "+lastName,eur(st.pot),"good")+'</div>':""))
       +sub(st.pending?"Reviens quand le mois sera fini : le bilan se mettra à jour.":"Rendez-vous l'an prochain pour un nouveau bilan.")});
