@@ -1254,6 +1254,13 @@ svg.bars{width:100%;height:140px;display:block;animation:panelIn .5s ease both}
 .wrapSlide .wsNote{font-size:12px;opacity:.75;line-height:1.45;margin-top:10px;animation:wrapFade .45s .24s ease both}
 .wrapSlide .wsCard{width:100%;margin:12px 0 10px;padding:6px 14px;border-radius:18px;background:rgba(0,0,0,.2);
   border:1px solid rgba(255,255,255,.18);text-align:left;animation:wrapFade .5s .2s ease both}
+.wrapSlide .wsTableCard{padding:6px 8px}
+.wsTable{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:clamp(9.5px,2.9vw,11.5px);text-align:right}
+.wsTable th,.wsTable td{padding:5px 1px;white-space:nowrap}
+.wsTable th{font-weight:600;opacity:.75;font-family:inherit}
+.wsTable th:first-child{text-align:left}
+.wsTable tr.total>*{border-top:1px solid rgba(255,255,255,.35);font-weight:800;opacity:1}
+.wsTable td.neg{color:#fff;background:var(--red)}
 .wsRow{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:2px 10px;padding:7px 0;font-size:13.5px}
 .wsRow span{opacity:.88}
 .wsRow b{font-family:var(--mono);font-size:15px;margin-left:auto;white-space:nowrap}
@@ -4652,6 +4659,10 @@ html[data-decor] #bdBody .bdProg i{background-image:linear-gradient(90deg,var(--
       <button type="button" data-d="med">Moyennes</button>
       <button type="button" data-d="max">Fines</button>
     </div>
+    <label class="settingSwitchRow" id="savingsMonthlyRow">
+      <span class="ssTxt"><span class="ssTitle">Épargne versée chaque mois</span><span class="ssSub">Pour le bilan de l'année. Désactivé : tes lignes d'épargne sont un total reporté de mois en mois. Activé : chaque mois s'additionne.</span></span>
+      <button type="button" class="switch" id="savingsMonthlySwitch" role="switch" aria-checked="false" aria-label="Épargne versée chaque mois"></button>
+    </label>
     <div class="hr"></div>
     <div class="slabel">Indicateurs d'en-tête</div>
     <div id="statOrderList" class="statOrder"></div>
@@ -6701,7 +6712,7 @@ function sanitizeLabels(o){const out={};if(o&&typeof o==="object")for(const id o
 function metricLabel(id){const m=STAT_META[id];if(!m)return"";const c=state.labels&&state.labels[id];
   return (typeof c==="string"&&c.trim())?c:m.label;}
 const dens=v=>v===2||v==="2"?2:v?1:0;   // 0 normal · 1 compact · 2 très compact (true/false des anciennes sauvegardes = 0/1)
-let state={months:{},customBudgets:{},current:mKey(new Date()),theme:"forest",customTheme:null,customFrom:null,catFreq:"normal",catSize:"normal",catLook:null,catModes:[],catActs:[],catX:sanitizeCatX(null),categories:DEFAULT_CATEGORIES.map(c=>({...c})),budgetView:"cards",savings:{detailed:false,total:0,deduct:true,lines:[]},savingsMigrated:false,savingsPerMonth:false,statsOrder:STAT_IDS.slice(),heroMetric:"reste",labels:{},confirmDelete:{budget:true,expense:false,income:false,savings:false},compact:false,moveMode:false,sortBudgets:"recent",sortExpenses:"recent",seq:0,showSearch:false,showEntryPct:false,autoTheme:{on:false,day:"forest",night:"carbon",from:20,to:7},cmpCat:null,cmpCbPoste:null,cmpYear:null,cmpA:null,cmpB:null,cmpSpan:1,cmpCbA:null,cmpCbB:null,cmpMonths:6,cmpDensity:"med",cmpListCount:2,cmpListOpen:false};
+let state={months:{},customBudgets:{},current:mKey(new Date()),theme:"forest",customTheme:null,customFrom:null,catFreq:"normal",catSize:"normal",catLook:null,catModes:[],catActs:[],catX:sanitizeCatX(null),categories:DEFAULT_CATEGORIES.map(c=>({...c})),budgetView:"cards",savings:{detailed:false,total:0,deduct:true,lines:[]},savingsMigrated:false,savingsPerMonth:false,statsOrder:STAT_IDS.slice(),heroMetric:"reste",labels:{},confirmDelete:{budget:true,expense:false,income:false,savings:false},compact:false,moveMode:false,sortBudgets:"recent",sortExpenses:"recent",seq:0,showSearch:false,showEntryPct:false,savingsMonthly:false,autoTheme:{on:false,day:"forest",night:"carbon",from:20,to:7},cmpCat:null,cmpCbPoste:null,cmpYear:null,cmpA:null,cmpB:null,cmpSpan:1,cmpCbA:null,cmpCbB:null,cmpMonths:6,cmpDensity:"med",cmpListCount:2,cmpListOpen:false};
 // Tris (configurables dans les Réglages). Deux tris indépendants : les budgets (postes) et les
 // dépenses. Par défaut « plus récent d'abord » (ordre décroissant d'ajout). « Manuel » = ordre
 // choisi au glisser-déposer (postes uniquement). Un « seq » d'ordre d'ajout est attribué à chaque
@@ -6725,7 +6736,7 @@ const expanded=new Set();
 let detailLineId=null,detailEntrySearch="";
 const folded=new Set(); // état d'affichage (sections/détails repliés) — purement visuel, non lié à l'historique annuler/rétablir
 let localDataCorrupted=false;
-try{const raw=localStorage.getItem(KEY);if(raw){const d=JSON.parse(raw);state.months=d.months||{};if(d.customBudgets&&typeof d.customBudgets==="object")state.customBudgets=d.customBudgets;if(d.current)state.current=d.current;state.customTheme=sanitizeCustomTheme(d.customTheme);state.customFrom=sanitizeThemeFrom(d.customFrom);if(isThemeId(d.theme))state.theme=d.theme;if(CAT_FREQS.includes(d.catFreq))state.catFreq=d.catFreq;if(CAT_SIZES.includes(d.catSize))state.catSize=d.catSize;state.catLook=sanitizeCatLook(d.catLook);state.catModes=sanitizeCatModes(d.catModes);state.catActs=sanitizeCatActs(d.catActs);state.catX=sanitizeCatX(d.catX);if(Array.isArray(d.categories)&&d.categories.length)state.categories=d.categories;if(Array.isArray(d.expanded))d.expanded.forEach(id=>expanded.add(id));if(Array.isArray(d.folded))d.folded.forEach(id=>folded.add(id));if(d.budgetView==="cards"||d.budgetView==="flow")state.budgetView=d.budgetView;if(d.savings&&typeof d.savings==="object")state.savings=d.savings;if(typeof d.savingsMigrated==="boolean")state.savingsMigrated=d.savingsMigrated;if(typeof d.savingsPerMonth==="boolean")state.savingsPerMonth=d.savingsPerMonth;if(Array.isArray(d.statsOrder))state.statsOrder=d.statsOrder;if(typeof d.heroMetric==="string")state.heroMetric=d.heroMetric;if(d.labels&&typeof d.labels==="object")state.labels=d.labels;if(d.confirmDelete&&typeof d.confirmDelete==="object")state.confirmDelete=d.confirmDelete;if(d.compact!=null)state.compact=dens(d.compact);if(typeof d.moveMode==="boolean")state.moveMode=d.moveMode;if(typeof d.sortBudgets==="string"&&BUDGET_SORT_KEYS.includes(d.sortBudgets))state.sortBudgets=d.sortBudgets;if(typeof d.sortExpenses==="string"&&EXPENSE_SORT_KEYS.includes(d.sortExpenses))state.sortExpenses=d.sortExpenses;if(Number.isFinite(+d.seq))state.seq=+d.seq;if(typeof d.showSearch==="boolean")state.showSearch=d.showSearch;if(typeof d.showEntryPct==="boolean")state.showEntryPct=d.showEntryPct;if(d.autoTheme)state.autoTheme=sanitizeAutoTheme(d.autoTheme);if(typeof d.cmpCat==="string")state.cmpCat=d.cmpCat;if(typeof d.cmpCbPoste==="string")state.cmpCbPoste=d.cmpCbPoste;if(typeof d.cmpYear==="string")state.cmpYear=d.cmpYear;if(typeof d.cmpA==="string")state.cmpA=d.cmpA;if(typeof d.cmpB==="string")state.cmpB=d.cmpB;if(Number.isFinite(+d.cmpSpan))state.cmpSpan=+d.cmpSpan;if(typeof d.cmpCbA==="string")state.cmpCbA=d.cmpCbA;if(typeof d.cmpCbB==="string")state.cmpCbB=d.cmpCbB;if([3,6,9,12].includes(+d.cmpMonths))state.cmpMonths=+d.cmpMonths;state.cmpDensity=CMP_DENSITIES.includes(d.cmpDensity)?d.cmpDensity:(d.cmpMonths!=null?cmpMonthsToDensity(d.cmpMonths):"med");if(typeof d.cmpListOpen==="boolean")state.cmpListOpen=d.cmpListOpen}}
+try{const raw=localStorage.getItem(KEY);if(raw){const d=JSON.parse(raw);state.months=d.months||{};if(d.customBudgets&&typeof d.customBudgets==="object")state.customBudgets=d.customBudgets;if(d.current)state.current=d.current;state.customTheme=sanitizeCustomTheme(d.customTheme);state.customFrom=sanitizeThemeFrom(d.customFrom);if(isThemeId(d.theme))state.theme=d.theme;if(CAT_FREQS.includes(d.catFreq))state.catFreq=d.catFreq;if(CAT_SIZES.includes(d.catSize))state.catSize=d.catSize;state.catLook=sanitizeCatLook(d.catLook);state.catModes=sanitizeCatModes(d.catModes);state.catActs=sanitizeCatActs(d.catActs);state.catX=sanitizeCatX(d.catX);if(Array.isArray(d.categories)&&d.categories.length)state.categories=d.categories;if(Array.isArray(d.expanded))d.expanded.forEach(id=>expanded.add(id));if(Array.isArray(d.folded))d.folded.forEach(id=>folded.add(id));if(d.budgetView==="cards"||d.budgetView==="flow")state.budgetView=d.budgetView;if(d.savings&&typeof d.savings==="object")state.savings=d.savings;if(typeof d.savingsMigrated==="boolean")state.savingsMigrated=d.savingsMigrated;if(typeof d.savingsPerMonth==="boolean")state.savingsPerMonth=d.savingsPerMonth;if(Array.isArray(d.statsOrder))state.statsOrder=d.statsOrder;if(typeof d.heroMetric==="string")state.heroMetric=d.heroMetric;if(d.labels&&typeof d.labels==="object")state.labels=d.labels;if(d.confirmDelete&&typeof d.confirmDelete==="object")state.confirmDelete=d.confirmDelete;if(d.compact!=null)state.compact=dens(d.compact);if(typeof d.moveMode==="boolean")state.moveMode=d.moveMode;if(typeof d.sortBudgets==="string"&&BUDGET_SORT_KEYS.includes(d.sortBudgets))state.sortBudgets=d.sortBudgets;if(typeof d.sortExpenses==="string"&&EXPENSE_SORT_KEYS.includes(d.sortExpenses))state.sortExpenses=d.sortExpenses;if(Number.isFinite(+d.seq))state.seq=+d.seq;if(typeof d.showSearch==="boolean")state.showSearch=d.showSearch;if(typeof d.showEntryPct==="boolean")state.showEntryPct=d.showEntryPct;if(typeof d.savingsMonthly==="boolean")state.savingsMonthly=d.savingsMonthly;if(d.autoTheme)state.autoTheme=sanitizeAutoTheme(d.autoTheme);if(typeof d.cmpCat==="string")state.cmpCat=d.cmpCat;if(typeof d.cmpCbPoste==="string")state.cmpCbPoste=d.cmpCbPoste;if(typeof d.cmpYear==="string")state.cmpYear=d.cmpYear;if(typeof d.cmpA==="string")state.cmpA=d.cmpA;if(typeof d.cmpB==="string")state.cmpB=d.cmpB;if(Number.isFinite(+d.cmpSpan))state.cmpSpan=+d.cmpSpan;if(typeof d.cmpCbA==="string")state.cmpCbA=d.cmpCbA;if(typeof d.cmpCbB==="string")state.cmpCbB=d.cmpCbB;if([3,6,9,12].includes(+d.cmpMonths))state.cmpMonths=+d.cmpMonths;state.cmpDensity=CMP_DENSITIES.includes(d.cmpDensity)?d.cmpDensity:(d.cmpMonths!=null?cmpMonthsToDensity(d.cmpMonths):"med");if(typeof d.cmpListOpen==="boolean")state.cmpListOpen=d.cmpListOpen}}
 catch(e){console.error("Budget — données locales illisibles :",e);localDataCorrupted=true;
   /* Copie de secours du contenu brut AVANT que la prochaine sauvegarde ne l'écrase : rien n'est perdu définitivement. */
   try{const bad=localStorage.getItem(KEY);if(bad&&bad.length>2)localStorage.setItem(KEY+"-illisible",bad);}catch(_){}}
@@ -6776,6 +6787,8 @@ function applyShowEntryPct(){
   document.querySelector(".app").classList.toggle("hideEntryPct",!state.showEntryPct);
   const btn=document.getElementById("showEntryPctSwitch");
   if(btn){btn.classList.toggle("on",!!state.showEntryPct);btn.setAttribute("aria-checked",state.showEntryPct?"true":"false");}
+  const sm=document.getElementById("savingsMonthlySwitch");
+  if(sm){sm.classList.toggle("on",!!state.savingsMonthly);sm.setAttribute("aria-checked",state.savingsMonthly?"true":"false");}
 }
 /* ==================== ATELIER ZÉPHYR — logique ====================
    Même principe que l'éditeur de thème : on travaille sur l'état réel pour que l'aperçu soit
@@ -7061,6 +7074,10 @@ document.getElementById("catCallBtn").onclick=()=>{
   if(state.catFreq==="off"){toast("Choisis d'abord une fréquence");return;}
   if(!catSpawnNow())toast("Zéphyr est déjà là");
 };
+document.getElementById("savingsMonthlySwitch").onclick=()=>{
+  state.savingsMonthly=!state.savingsMonthly;
+  applyShowEntryPct();commit();
+};
 document.getElementById("showEntryPctSwitch").onclick=()=>{
   state.showEntryPct=!state.showEntryPct;
   applyShowEntryPct();commit();
@@ -7250,7 +7267,7 @@ function migrate(){
   state.confirmDelete=sanitizeConfirmDelete(state.confirmDelete);
   state.compact=dens(state.compact);
   state.moveMode=!!state.moveMode;
-  state.showSearch=!!state.showSearch;state.showEntryPct=!!state.showEntryPct;state.autoTheme=sanitizeAutoTheme(state.autoTheme);
+  state.showSearch=!!state.showSearch;state.showEntryPct=!!state.showEntryPct;state.savingsMonthly=!!state.savingsMonthly;state.autoTheme=sanitizeAutoTheme(state.autoTheme);
   // Budgets personnalisés : même remise en forme défensive que les mois (postes, revenus, épargne),
   // pour rester cohérent si un budget vient d'un JSON importé ou d'une ancienne version.
   if(!state.customBudgets||typeof state.customBudgets!=="object")state.customBudgets={};
@@ -7298,7 +7315,7 @@ function sanitizeGlobalSavings(sv){
 }
 migrate();
 let saveFailWarned=false;
-function save(){try{localStorage.setItem(KEY,JSON.stringify({months:state.months,customBudgets:state.customBudgets,current:state.current,theme:state.theme,customTheme:state.customTheme,customFrom:state.customFrom,catFreq:state.catFreq,catSize:state.catSize,catLook:state.catLook,catModes:state.catModes,catActs:state.catActs,catX:state.catX,categories:state.categories,expanded:[...expanded],folded:[...folded],budgetView:state.budgetView,savings:state.savings,savingsMigrated:state.savingsMigrated,savingsPerMonth:state.savingsPerMonth,statsOrder:state.statsOrder,heroMetric:state.heroMetric,labels:state.labels,confirmDelete:state.confirmDelete,compact:state.compact,moveMode:state.moveMode,sortBudgets:state.sortBudgets,sortExpenses:state.sortExpenses,seq:state.seq,showSearch:state.showSearch,showEntryPct:state.showEntryPct,autoTheme:state.autoTheme,cmpCat:state.cmpCat,cmpCbPoste:state.cmpCbPoste,cmpYear:state.cmpYear,cmpA:state.cmpA,cmpB:state.cmpB,cmpSpan:state.cmpSpan,cmpCbA:state.cmpCbA,cmpCbB:state.cmpCbB,cmpMonths:state.cmpMonths,cmpDensity:state.cmpDensity,cmpListCount:state.cmpListCount,cmpListOpen:state.cmpListOpen}));saveFailWarned=false;}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({months:state.months,customBudgets:state.customBudgets,current:state.current,theme:state.theme,customTheme:state.customTheme,customFrom:state.customFrom,catFreq:state.catFreq,catSize:state.catSize,catLook:state.catLook,catModes:state.catModes,catActs:state.catActs,catX:state.catX,categories:state.categories,expanded:[...expanded],folded:[...folded],budgetView:state.budgetView,savings:state.savings,savingsMigrated:state.savingsMigrated,savingsPerMonth:state.savingsPerMonth,statsOrder:state.statsOrder,heroMetric:state.heroMetric,labels:state.labels,confirmDelete:state.confirmDelete,compact:state.compact,moveMode:state.moveMode,sortBudgets:state.sortBudgets,sortExpenses:state.sortExpenses,seq:state.seq,showSearch:state.showSearch,showEntryPct:state.showEntryPct,savingsMonthly:state.savingsMonthly,autoTheme:state.autoTheme,cmpCat:state.cmpCat,cmpCbPoste:state.cmpCbPoste,cmpYear:state.cmpYear,cmpA:state.cmpA,cmpB:state.cmpB,cmpSpan:state.cmpSpan,cmpCbA:state.cmpCbA,cmpCbB:state.cmpCbB,cmpMonths:state.cmpMonths,cmpDensity:state.cmpDensity,cmpListCount:state.cmpListCount,cmpListOpen:state.cmpListOpen}));saveFailWarned=false;}
   catch(e){if(!saveFailWarned){saveFailWarned=true;setTimeout(()=>{saveFailWarned=false;},60000);toast("⚠ Sauvegarde locale impossible — exporte tes données",6000);}}}
 
 function emptySavings(){return{detailed:false,total:0,deduct:true,lines:[]};}
@@ -10559,6 +10576,20 @@ function renderBudgetsList(){
 }
 /* ---------- BILAN ANNUEL (« Wrapped ») ---------- */
 let wrapSlides=[],wrapIdx=0;
+// Épargne CUMULÉE à la fin du mois k : les lignes d'épargne sont un total reporté de mois en mois,
+// on ne les additionne donc jamais entre mois. On prend les lignes du mois k ; une ligne à 0
+// garde son dernier montant connu (lignes reconnues par leur nom) ; une ligne supprimée ne compte plus.
+function savingsPot(k){
+  const keyed=key=>{const seen=new Map();return ((state.months[key]&&state.months[key].savings&&state.months[key].savings.lines)||[]).map(l=>{
+    const n=sgNorm(l.name),i=seen.get(n)||0;seen.set(n,i+1);return{id:n+"#"+i,name:l.name,amount:+l.amount||0};});};
+  const earlier=Object.keys(state.months).filter(x=>x<k).sort().reverse();
+  const lines=keyed(k).map(l=>{
+    let amount=l.amount;
+    for(let i=0;!amount&&i<earlier.length;i++){const p=keyed(earlier[i]).find(x=>x.id===l.id);if(p)amount=p.amount;}
+    return{name:(l.name||"").trim()||"Épargne",amount};
+  }).filter(l=>l.amount);
+  return{total:round2(lines.reduce((s,l)=>s+l.amount,0)),lines};
+}
 // Chiffres de l'année, sur les mois ÉCHUS uniquement (même règle que l'onglet Comparer), les mois
 // totalement vides étant ignorés. Identité garantie : revenus − dépensé − déduit = reste.
 function wrapStats(year){
@@ -10572,8 +10603,14 @@ function wrapStats(year){
   const st={year,months,pending:all.some(k=>k===current),
     income:sum("income"),spent:sum("spent"),deducted:sum("deducted"),saved:sum("saved"),reste:sum("reste")};
   st.untracked=round2(st.saved-st.deducted);
+  st.monthly=!!state.savingsMonthly;
+  if(!st.monthly){
+    months.forEach(m=>{m.pot=savingsPot(m.k).total;});
+    const end=months.length?savingsPot(months[months.length-1].k):{total:0,lines:[]};
+    st.pot=end.total;st.potLines=end.lines;
+  }
   // Meilleur mois : celui où l'on a gardé le plus (revenus − dépensé). Mettre de côté ne pénalise pas.
-  st.best=months.filter(m=>m.income>0&&m.kept>0).sort((a,b)=>b.kept-a.kept||b.saved-a.saved)[0]||null;
+  st.best=months.filter(m=>m.income>0&&m.kept>0).sort((a,b)=>b.kept-a.kept||b.deducted-a.deducted)[0]||null;
   st.worst=months.filter(m=>m.spent>0).sort((a,b)=>b.spent-a.spent)[0]||null;
   const cats=new Map();
   months.forEach(m=>state.months[m.k].lines.forEach(l=>{const cat=catMerged(l.category||""),v=spent(l);
@@ -10611,7 +10648,7 @@ function buildWrapSlides(year){
       +wrapRow("− Épargne déduite",eur(st.deducted))+reste+'</div>'
       +sub(st.reste<0?"Tes dépenses et ton épargne déduite ont dépassé tes revenus.":"Le reste, c'est ce qui n'a été ni dépensé ni déduit en épargne.")});
   if(st.spent>0)slides.push({icon:"💶",eyebrow:"Dépensé sur l'année",
-    body:wrapBig(st.spent)+sub(eur(round2(st.spent/n))+" en moyenne par mois")
+    body:wrapBig(st.spent)+sub(eur(Math.round(st.spent/n*100)/100)+" en moyenne par mois")
       +wrapChart(st,"spent",st.worst&&st.worst.k,"Dépenses mois par mois")
       +(st.worst&&n>1?'<div class="wsNote">Mois le plus dépensier : <b>'+wrapMonthName(st.worst.k)+'</b>, '+eur(st.worst.spent)+'</div>':"")});
   if(st.cats.length){
@@ -10621,7 +10658,8 @@ function buildWrapSlides(year){
         return '<div class="wsCat" style="--i:'+i+'"><div class="wsRow"><span>'+c.cat.icon+' '+esc(c.cat.name)+'</span><b>'+eur(c.v)+'</b></div>'
           +'<div class="wsBar"><i style="width:'+p+'%"></i></div><small>'+p+' % des dépenses</small></div>';}).join("")+'</div>'});
   }
-  if(st.saved>0){
+  const lastName=wrapMonthName(st.months[n-1].k);
+  if(st.monthly&&st.saved>0){
     const rate=st.income>0?Math.round(st.saved/st.income*100):null;
     const split=st.untracked
       ?wrapRow("Déduite des revenus",eur(st.deducted))+wrapRow("Suivie sans être déduite",eur(st.untracked))
@@ -10630,17 +10668,31 @@ function buildWrapSlides(year){
       body:wrapBig(st.saved)+sub(rate===null?"Bravo, c'est de l'argent mis à l'abri.":"Soit "+rate+" % de tes revenus. Bravo !")
         +wrapChart(st,"saved",null,"Épargne mois par mois")+'<div class="wsCard">'+split+'</div>'});
   }
+  if(!st.monthly&&st.pot){
+    slides.push({icon:"🐷",eyebrow:"Ton épargne à fin "+lastName,party:true,
+      body:wrapBig(st.pot)+sub("Le total de tes lignes, déduit ou non. Les mois ne s'additionnent pas.")
+        +wrapChart(st,"pot",st.months[n-1].k,"Total de l'épargne à la fin de chaque mois")
+        +'<div class="wsCard">'+st.potLines.map(l=>wrapRow(esc(l.name),eur(l.amount))).join("")+'</div>'});
+  }
   if(st.best&&n>1){
     const b=st.best;
     slides.push({icon:"🏆",eyebrow:"Ton meilleur mois",party:true,
       body:'<div class="wsBig wsMonth">'+mLabel(b.k)+'</div>'+sub("C'est là que tu as gardé le plus : <b>"+eur(b.kept)+"</b> non dépensés.")
         +'<div class="wsCard">'+wrapRow("Revenus",eur(b.income))+wrapRow("Dépensé",eur(b.spent))
-        +(b.saved?wrapRow("Mis de côté",eur(b.saved),"good"):"")
+        +(b.deducted?wrapRow("Épargne déduite",eur(b.deducted),"good"):"")
         +wrapRow(b.reste<0?"Dépassement":"Reste",eur(b.reste),b.reste<0?"neg":"")+'</div>'});
   }
+  const short=k=>{const[y,m]=k.split("-").map(Number);return dtf({month:"short"}).format(new Date(y,m-1,1));};
+  const cells=(label,m,cls)=>'<tr'+(cls?' class="'+cls+'"':'')+'><th scope="row">'+label+'</th><td>'+num2(m.income)+'</td><td>'+num2(m.spent)+'</td><td>'+num2(m.deducted)+'</td><td'+(m.reste<0?' class="neg"':'')+'>'+num2(m.reste)+'</td></tr>';
+  slides.push({icon:"📋",eyebrow:"Le détail, mois par mois",
+    body:'<div class="wsCard wsTableCard"><table class="wsTable"><thead><tr><th scope="col">En €</th><th scope="col">Revenus</th><th scope="col">Dépensé</th><th scope="col">Déduit</th><th scope="col">Reste</th></tr></thead><tbody>'
+      +st.months.map(m=>cells(short(m.k),m)).join("")+cells("Total",st,"total")+'</tbody></table></div>'
+      +sub("Revenus − Dépensé − Épargne déduite = Reste")});
   slides.push({icon:"👋",eyebrow:"Merci d'avoir suivi ton budget",party:true,
     body:'<div class="wsBig wsMonth">À '+(+year+1)+' !</div>'
-      +'<div class="wsCard">'+wrapRow("Dépensé",eur(st.spent))+(st.saved?wrapRow("Mis de côté",eur(st.saved),"good"):"")+reste+'</div>'
+      +'<div class="wsCard">'+wrapRow("Dépensé",eur(st.spent))+reste+'</div>'
+      +(st.monthly?(st.saved?'<div class="wsCard">'+wrapRow("Mis de côté",eur(st.saved),"good")+'</div>':"")
+        :(st.pot?'<div class="wsCard">'+wrapRow("Épargne à fin "+lastName,eur(st.pot),"good")+'</div>':""))
       +sub(st.pending?"Reviens quand le mois sera fini : le bilan se mettra à jour.":"Rendez-vous l'an prochain pour un nouveau bilan.")});
   return slides;
 }
@@ -11895,7 +11947,7 @@ document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;re
 
 /* ---------- HISTORIQUE (annuler / rétablir) ---------- */
 let history=[],hIndex=-1,recTimer;
-const snapshot=()=>JSON.stringify({months:state.months,customBudgets:state.customBudgets,current:state.current,theme:state.theme,customTheme:state.customTheme,customFrom:state.customFrom,catFreq:state.catFreq,catSize:state.catSize,catLook:state.catLook,catModes:state.catModes,catActs:state.catActs,categories:state.categories,expanded:[...expanded],folded:[...folded],budgetView:state.budgetView,savings:state.savings,savingsPerMonth:state.savingsPerMonth,statsOrder:state.statsOrder,heroMetric:state.heroMetric,labels:state.labels,confirmDelete:state.confirmDelete,compact:state.compact,moveMode:state.moveMode,sortBudgets:state.sortBudgets,sortExpenses:state.sortExpenses,seq:state.seq,showSearch:state.showSearch,showEntryPct:state.showEntryPct,autoTheme:state.autoTheme});
+const snapshot=()=>JSON.stringify({months:state.months,customBudgets:state.customBudgets,current:state.current,theme:state.theme,customTheme:state.customTheme,customFrom:state.customFrom,catFreq:state.catFreq,catSize:state.catSize,catLook:state.catLook,catModes:state.catModes,catActs:state.catActs,categories:state.categories,expanded:[...expanded],folded:[...folded],budgetView:state.budgetView,savings:state.savings,savingsPerMonth:state.savingsPerMonth,statsOrder:state.statsOrder,heroMetric:state.heroMetric,labels:state.labels,confirmDelete:state.confirmDelete,compact:state.compact,moveMode:state.moveMode,sortBudgets:state.sortBudgets,sortExpenses:state.sortExpenses,seq:state.seq,showSearch:state.showSearch,showEntryPct:state.showEntryPct,savingsMonthly:state.savingsMonthly,autoTheme:state.autoTheme});
 function record(){const s=snapshot();if(history[hIndex]===s)return;
   history=history.slice(0,hIndex+1);history.push(s);hIndex=history.length-1;
   if(history.length>120){history.shift();hIndex--;}
@@ -11933,7 +11985,7 @@ function restoreSnap(s){const d=JSON.parse(s);state.months=d.months;state.custom
   state.statsOrder=sanitizeStatsOrder(d.statsOrder);
   state.heroMetric=sanitizeHeroMetric(d.heroMetric);state.labels=sanitizeLabels(d.labels);
   state.confirmDelete=sanitizeConfirmDelete(d.confirmDelete);state.compact=dens(d.compact);state.moveMode=!!d.moveMode;
-  state.sortBudgets=BUDGET_SORT_KEYS.includes(d.sortBudgets)?d.sortBudgets:"recent";state.sortExpenses=EXPENSE_SORT_KEYS.includes(d.sortExpenses)?d.sortExpenses:"recent";if(Number.isFinite(+d.seq))state.seq=+d.seq;state.showSearch=!!d.showSearch;state.showEntryPct=!!d.showEntryPct;state.autoTheme=sanitizeAutoTheme(d.autoTheme);
+  state.sortBudgets=BUDGET_SORT_KEYS.includes(d.sortBudgets)?d.sortBudgets:"recent";state.sortExpenses=EXPENSE_SORT_KEYS.includes(d.sortExpenses)?d.sortExpenses:"recent";if(Number.isFinite(+d.seq))state.seq=+d.seq;state.showSearch=!!d.showSearch;state.showEntryPct=!!d.showEntryPct;state.savingsMonthly=!!d.savingsMonthly;state.autoTheme=sanitizeAutoTheme(d.autoTheme);
   expanded.clear();(d.expanded||[]).forEach(id=>expanded.add(id));
   folded.clear();(d.folded||[]).forEach(id=>folded.add(id));}
 function undo(){
@@ -12145,7 +12197,7 @@ function longPressInfo(el,msg,ms){
   return()=>fired;
 }
 function exportData(){
-  const payload=JSON.stringify({months:state.months,customBudgets:state.customBudgets,current:state.current,theme:state.theme,customTheme:state.customTheme,customFrom:state.customFrom,catFreq:state.catFreq,catSize:state.catSize,catLook:state.catLook,catModes:state.catModes,catActs:state.catActs,catX:state.catX,categories:state.categories,expanded:[...expanded],folded:[...folded],budgetView:state.budgetView,savings:state.savings,savingsMigrated:state.savingsMigrated,savingsPerMonth:state.savingsPerMonth,statsOrder:state.statsOrder,heroMetric:state.heroMetric,labels:state.labels,confirmDelete:state.confirmDelete,compact:state.compact,moveMode:state.moveMode,sortBudgets:state.sortBudgets,sortExpenses:state.sortExpenses,seq:state.seq,showSearch:state.showSearch,showEntryPct:state.showEntryPct,autoTheme:state.autoTheme,cmpCat:state.cmpCat,cmpCbPoste:state.cmpCbPoste,cmpYear:state.cmpYear,cmpA:state.cmpA,cmpB:state.cmpB,cmpSpan:state.cmpSpan,cmpCbA:state.cmpCbA,cmpCbB:state.cmpCbB,cmpMonths:state.cmpMonths,cmpDensity:state.cmpDensity,cmpListCount:state.cmpListCount,cmpListOpen:state.cmpListOpen},null,2);
+  const payload=JSON.stringify({months:state.months,customBudgets:state.customBudgets,current:state.current,theme:state.theme,customTheme:state.customTheme,customFrom:state.customFrom,catFreq:state.catFreq,catSize:state.catSize,catLook:state.catLook,catModes:state.catModes,catActs:state.catActs,catX:state.catX,categories:state.categories,expanded:[...expanded],folded:[...folded],budgetView:state.budgetView,savings:state.savings,savingsMigrated:state.savingsMigrated,savingsPerMonth:state.savingsPerMonth,statsOrder:state.statsOrder,heroMetric:state.heroMetric,labels:state.labels,confirmDelete:state.confirmDelete,compact:state.compact,moveMode:state.moveMode,sortBudgets:state.sortBudgets,sortExpenses:state.sortExpenses,seq:state.seq,showSearch:state.showSearch,showEntryPct:state.showEntryPct,savingsMonthly:state.savingsMonthly,autoTheme:state.autoTheme,cmpCat:state.cmpCat,cmpCbPoste:state.cmpCbPoste,cmpYear:state.cmpYear,cmpA:state.cmpA,cmpB:state.cmpB,cmpSpan:state.cmpSpan,cmpCbA:state.cmpCbA,cmpCbB:state.cmpCbB,cmpMonths:state.cmpMonths,cmpDensity:state.cmpDensity,cmpListCount:state.cmpListCount,cmpListOpen:state.cmpListOpen},null,2);
   const blob=new Blob([payload],{type:"application/json"});const url=URL.createObjectURL(blob);
   const a=document.createElement("a");a.href=url;a.download="budget-"+new Date().toISOString().slice(0,10)+".json";
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -12257,7 +12309,7 @@ function importData(file){
     state.savingsPerMonth=(typeof d.savingsPerMonth==="boolean")?d.savingsPerMonth:false;
     state.statsOrder=sanitizeStatsOrder(d.statsOrder);state.heroMetric=sanitizeHeroMetric(d.heroMetric);state.labels=sanitizeLabels(d.labels);
     state.confirmDelete=sanitizeConfirmDelete(d.confirmDelete);state.compact=dens(d.compact);state.moveMode=!!d.moveMode;
-    state.sortBudgets=BUDGET_SORT_KEYS.includes(d.sortBudgets)?d.sortBudgets:"recent";state.sortExpenses=EXPENSE_SORT_KEYS.includes(d.sortExpenses)?d.sortExpenses:"recent";if(Number.isFinite(+d.seq))state.seq=+d.seq;state.showSearch=!!d.showSearch;state.showEntryPct=!!d.showEntryPct;state.autoTheme=sanitizeAutoTheme(d.autoTheme);
+    state.sortBudgets=BUDGET_SORT_KEYS.includes(d.sortBudgets)?d.sortBudgets:"recent";state.sortExpenses=EXPENSE_SORT_KEYS.includes(d.sortExpenses)?d.sortExpenses:"recent";if(Number.isFinite(+d.seq))state.seq=+d.seq;state.showSearch=!!d.showSearch;state.showEntryPct=!!d.showEntryPct;state.savingsMonthly=!!d.savingsMonthly;state.autoTheme=sanitizeAutoTheme(d.autoTheme);
     if(typeof d.cmpCat==="string")state.cmpCat=d.cmpCat;if(typeof d.cmpCbPoste==="string")state.cmpCbPoste=d.cmpCbPoste;if(typeof d.cmpYear==="string")state.cmpYear=d.cmpYear;if(typeof d.cmpA==="string")state.cmpA=d.cmpA;if(typeof d.cmpB==="string")state.cmpB=d.cmpB;if(Number.isFinite(+d.cmpSpan))state.cmpSpan=+d.cmpSpan;if(typeof d.cmpCbA==="string")state.cmpCbA=d.cmpCbA;if(typeof d.cmpCbB==="string")state.cmpCbB=d.cmpCbB;
     if([3,6,9,12].includes(+d.cmpMonths))state.cmpMonths=+d.cmpMonths;if(CMP_DENSITIES.includes(d.cmpDensity))state.cmpDensity=d.cmpDensity;else if(d.cmpMonths!=null)state.cmpDensity=cmpMonthsToDensity(d.cmpMonths);if(typeof d.cmpListOpen==="boolean")state.cmpListOpen=d.cmpListOpen
     expanded.clear();if(Array.isArray(d.expanded))d.expanded.forEach(id=>expanded.add(id));
@@ -14517,7 +14569,7 @@ function gdSerialize(){
   return JSON.stringify({app:"budget",updatedAt:dataUpdatedAt,months:state.months,customBudgets:state.customBudgets,current:state.current,
     theme:state.theme,customTheme:state.customTheme,customFrom:state.customFrom,catFreq:state.catFreq,catSize:state.catSize,catLook:state.catLook,catModes:state.catModes,catActs:state.catActs,catX:state.catX,categories:state.categories,expanded:[...expanded],folded:[...folded],budgetView:state.budgetView,
     savings:state.savings,savingsMigrated:state.savingsMigrated,savingsPerMonth:state.savingsPerMonth,statsOrder:state.statsOrder,heroMetric:state.heroMetric,labels:state.labels,
-    confirmDelete:state.confirmDelete,compact:state.compact,moveMode:state.moveMode,sortBudgets:state.sortBudgets,sortExpenses:state.sortExpenses,seq:state.seq,showSearch:state.showSearch,showEntryPct:state.showEntryPct,autoTheme:state.autoTheme,
+    confirmDelete:state.confirmDelete,compact:state.compact,moveMode:state.moveMode,sortBudgets:state.sortBudgets,sortExpenses:state.sortExpenses,seq:state.seq,showSearch:state.showSearch,showEntryPct:state.showEntryPct,savingsMonthly:state.savingsMonthly,autoTheme:state.autoTheme,
     cmpCat:state.cmpCat,cmpCbPoste:state.cmpCbPoste,cmpYear:state.cmpYear,cmpA:state.cmpA,cmpB:state.cmpB,cmpSpan:state.cmpSpan,cmpCbA:state.cmpCbA,cmpCbB:state.cmpCbB,
     cmpMonths:state.cmpMonths,cmpDensity:state.cmpDensity,cmpListCount:state.cmpListCount,cmpListOpen:state.cmpListOpen});
 }
@@ -14541,7 +14593,7 @@ function gdApply(d){
   state.savingsPerMonth=(typeof d.savingsPerMonth==="boolean")?d.savingsPerMonth:false;
   state.statsOrder=sanitizeStatsOrder(d.statsOrder);state.heroMetric=sanitizeHeroMetric(d.heroMetric);state.labels=sanitizeLabels(d.labels);
   state.confirmDelete=sanitizeConfirmDelete(d.confirmDelete);state.compact=dens(d.compact);state.moveMode=!!d.moveMode;
-  state.sortBudgets=BUDGET_SORT_KEYS.includes(d.sortBudgets)?d.sortBudgets:"recent";state.sortExpenses=EXPENSE_SORT_KEYS.includes(d.sortExpenses)?d.sortExpenses:"recent";if(Number.isFinite(+d.seq))state.seq=+d.seq;state.showSearch=!!d.showSearch;state.showEntryPct=!!d.showEntryPct;state.autoTheme=sanitizeAutoTheme(d.autoTheme);
+  state.sortBudgets=BUDGET_SORT_KEYS.includes(d.sortBudgets)?d.sortBudgets:"recent";state.sortExpenses=EXPENSE_SORT_KEYS.includes(d.sortExpenses)?d.sortExpenses:"recent";if(Number.isFinite(+d.seq))state.seq=+d.seq;state.showSearch=!!d.showSearch;state.showEntryPct=!!d.showEntryPct;state.savingsMonthly=!!d.savingsMonthly;state.autoTheme=sanitizeAutoTheme(d.autoTheme);
   if(typeof d.cmpCat==="string")state.cmpCat=d.cmpCat;if(typeof d.cmpCbPoste==="string")state.cmpCbPoste=d.cmpCbPoste;if(typeof d.cmpYear==="string")state.cmpYear=d.cmpYear;if(typeof d.cmpA==="string")state.cmpA=d.cmpA;if(typeof d.cmpB==="string")state.cmpB=d.cmpB;if(Number.isFinite(+d.cmpSpan))state.cmpSpan=+d.cmpSpan;if(typeof d.cmpCbA==="string")state.cmpCbA=d.cmpCbA;if(typeof d.cmpCbB==="string")state.cmpCbB=d.cmpCbB;
   if([3,6,9,12].includes(+d.cmpMonths))state.cmpMonths=+d.cmpMonths;if(CMP_DENSITIES.includes(d.cmpDensity))state.cmpDensity=d.cmpDensity;else if(d.cmpMonths!=null)state.cmpDensity=cmpMonthsToDensity(d.cmpMonths);if(typeof d.cmpListOpen==="boolean")state.cmpListOpen=d.cmpListOpen
   expanded.clear();if(Array.isArray(d.expanded))d.expanded.forEach(id=>expanded.add(id));
@@ -14673,7 +14725,7 @@ function gdStableStringify(o){
 }
 function gdSnapshotOf(d){
   return{months:d.months||{},customBudgets:d.customBudgets||{},current:d.current||null,theme:d.theme||null,customTheme:sanitizeCustomTheme(d.customTheme),customFrom:sanitizeThemeFrom(d.customFrom),catFreq:CAT_FREQS.includes(d.catFreq)?d.catFreq:"normal",catSize:CAT_SIZES.includes(d.catSize)?d.catSize:"normal",catLook:sanitizeCatLook(d.catLook),catModes:sanitizeCatModes(d.catModes),catActs:sanitizeCatActs(d.catActs),catX:sanitizeCatX(d.catX),categories:d.categories||[],
-    budgetView:d.budgetView||null,savings:d.savings||null,savingsMigrated:!!d.savingsMigrated,savingsPerMonth:!!d.savingsPerMonth,
+    budgetView:d.budgetView||null,savings:d.savings||null,savingsMigrated:!!d.savingsMigrated,savingsPerMonth:!!d.savingsPerMonth,savingsMonthly:!!d.savingsMonthly,
     statsOrder:sanitizeStatsOrder(d.statsOrder),heroMetric:sanitizeHeroMetric(d.heroMetric),labels:sanitizeLabels(d.labels),
     expanded:Array.isArray(d.expanded)?[...d.expanded].sort():[],
     folded:Array.isArray(d.folded)?[...d.folded].sort():[]};
@@ -14683,7 +14735,7 @@ function gdContentEquals(remote){
   // (dont categories) — sinon la comparaison est toujours « différente » et le raccourci
   // « déjà à jour » ne se déclenche jamais (fausses invites de restauration).
   const local={months:state.months,customBudgets:state.customBudgets,current:state.current,theme:state.theme,customTheme:state.customTheme,customFrom:state.customFrom,catFreq:state.catFreq,catSize:state.catSize,catLook:state.catLook,catModes:state.catModes,catActs:state.catActs,catX:state.catX,categories:state.categories,
-    budgetView:state.budgetView,savings:state.savings,savingsMigrated:state.savingsMigrated,savingsPerMonth:state.savingsPerMonth,statsOrder:state.statsOrder,heroMetric:state.heroMetric,labels:state.labels,expanded:[...expanded],folded:[...folded]};
+    budgetView:state.budgetView,savings:state.savings,savingsMigrated:state.savingsMigrated,savingsPerMonth:state.savingsPerMonth,statsOrder:state.statsOrder,heroMetric:state.heroMetric,labels:state.labels,savingsMonthly:state.savingsMonthly,expanded:[...expanded],folded:[...folded]};
   return gdStableStringify(gdSnapshotOf(local))===gdStableStringify(gdSnapshotOf(remote));
 }
 
